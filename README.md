@@ -22,6 +22,8 @@ GitHub Actions "Deploy" (manual approval) ────────────�
                    approve ▶ serverless endpoint ▶ smoke test ▶ roll back if it fails
 ```
 
+**Live status page:** https://gagan.mmigm.com/mlops/ shows each pipeline run step by step, the model versions in the registry, the version in production, the drift report, and a form that asks the live endpoint for a prediction.
+
 ## What each step does
 
 | Step | Code | What it does |
@@ -98,7 +100,8 @@ python -m pytest
 - **Step code** (`tests/test_steps.py`): validation catches damaged data, splits are stable, drift is flagged where it exists and not where it doesn't, the model learns, a retrained model is compared with the earlier one, and the serving code accepts and refuses the right requests.
 - **Pipeline definition** (`tests/test_definition.py`): every step is a valid request for its API, every reference between steps points at something that exists, and new models wait for approval by default.
 - **AWS scripts** (`tests/test_scripts.py`): run against a small fake of SageMaker, including a failed deployment.
-- **CI** also runs the steps end to end on the real dataset and fails if the model drops below the gate.
+- **Status page** (`tests/test_app.py`): runs in progress, refused by the gate and crashed are told apart; AWS error text never reaches a visitor.
+- **CI** also runs the steps end to end on the real dataset and fails if the model drops below the gate, and builds and starts the status page's image.
 
 ## What's in the repository
 
@@ -110,6 +113,7 @@ python -m pytest
 | `pipeline/deploy.py` | Approve, deploy, test, roll back |
 | `pipeline/local.py` | The same steps on your own machine |
 | `infra/` | One-time AWS setup and teardown |
+| `app/`, `web/` | The status page: a Flask server that reads the pipeline's state from AWS with a read-only key, and a React page |
 | `.github/workflows/` | CI, and the Pipeline and Deploy workflows |
 
 ## Limits

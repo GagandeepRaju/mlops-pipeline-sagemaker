@@ -1,0 +1,466 @@
+/* A release log. Lilac-grey paper, aubergine ink, and one recurring figure:
+   the five-step track, drawn the same way for every run so runs can be
+   compared at a glance. Colour is kept for state: teal passed, red failed. */
+
+:root {
+  --paper: #eeeaf4;
+  --sheet: #fbfaff;
+  --ink: #2b1b3d;
+  --soft: #62557a;
+  --line: #cfc7de;
+  --pass: #0b7a6e;
+  --fail: #c22a45;
+  --wait: #9a8fb0;
+  --focus: #6d3fd1;
+
+  font-family: "Onest Variable", system-ui, sans-serif;
+  font-size: 106.25%;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.18em;
+}
+
+a:hover {
+  color: var(--focus);
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.page {
+  max-width: 66rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 4rem;
+}
+
+.masthead-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  font-size: 0.9rem;
+  color: var(--soft);
+}
+
+.masthead h1 {
+  max-width: 18ch;
+  margin-top: 2.25rem;
+  font-size: clamp(2.3rem, 6.5vw, 4.1rem);
+  font-weight: 750;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+}
+
+.intro {
+  max-width: 62ch;
+  margin-top: 1.1rem;
+  font-size: 1.1rem;
+  color: var(--soft);
+}
+
+main > section {
+  margin-top: 3rem;
+}
+
+h2 {
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.lead,
+.note,
+.how p {
+  max-width: 62ch;
+  margin-top: 0.5rem;
+  color: var(--soft);
+}
+
+.notice {
+  max-width: 62ch;
+  margin-top: 2rem;
+  padding: 0.85rem 1rem;
+  background: var(--sheet);
+  border: 1px solid var(--ink);
+}
+
+/* --- In production ----------------------------------------------------------- */
+
+.production {
+  padding: 1.4rem 1.5rem 1.5rem;
+  color: var(--sheet);
+  background: var(--ink);
+}
+
+.production-line {
+  max-width: 62ch;
+  margin-top: 0.5rem;
+  font-size: 1.1rem;
+}
+
+.production-line strong {
+  font-weight: 750;
+}
+
+/* --- Runs ---------------------------------------------------------------------- */
+
+.runs {
+  display: grid;
+  gap: 0.9rem;
+  margin-top: 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.run {
+  padding: 1.1rem 1.25rem 1.2rem;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+}
+
+.run-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.2rem 1rem;
+}
+
+.run-head h3 {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.run.is-gate_refused .run-head h3,
+.run.is-failed .run-head h3 {
+  color: var(--fail);
+}
+
+.run-head p {
+  font-size: 0.9rem;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The track: five nodes on a line. */
+.track {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin-top: 1.1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.track li {
+  position: relative;
+  display: grid;
+  gap: 0.15rem;
+  padding: 1.5rem 0.75rem 0 0;
+  font-size: 0.88rem;
+}
+
+/* The connecting line runs from each node to the next. */
+.track li::before {
+  content: "";
+  position: absolute;
+  top: 0.45rem;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--line);
+}
+
+.track li:last-child::before {
+  display: none;
+}
+
+.track li.is-succeeded::before {
+  background: var(--pass);
+}
+
+.node {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1rem;
+  height: 1rem;
+  background: var(--sheet);
+  border: 2px solid var(--wait);
+  border-radius: 50%;
+}
+
+.is-succeeded .node {
+  background: var(--pass);
+  border-color: var(--pass);
+}
+
+.is-failed .node {
+  background: var(--fail);
+  border-color: var(--fail);
+  border-radius: 2px;
+}
+
+.is-executing .node,
+.is-starting .node {
+  border-color: var(--pass);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    box-shadow: 0 0 0 5px rgb(11 122 110 / 0.22);
+  }
+}
+
+.step-name {
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.step-state {
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.is-failed .step-state {
+  color: var(--fail);
+  font-weight: 600;
+}
+
+.is-skipped .step-name,
+.is-waiting .step-name {
+  color: var(--wait);
+  font-weight: 500;
+}
+
+.run-facts {
+  max-width: 70ch;
+  margin-top: 1rem;
+  font-size: 0.95rem;
+}
+
+/* --- Versions --------------------------------------------------------------------- */
+
+.table-wrap {
+  margin-top: 1rem;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  min-width: 34rem;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: 0.5rem 1rem 0.5rem 0;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+thead th {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--soft);
+  border-bottom-color: var(--ink);
+}
+
+tbody th {
+  font-weight: 700;
+}
+
+.number {
+  text-align: right;
+}
+
+tr.is-live td:nth-child(2) {
+  color: var(--pass);
+  font-weight: 700;
+}
+
+/* --- Drift -------------------------------------------------------------------------- */
+
+.drift {
+  display: grid;
+  gap: 0.45rem;
+  max-width: 44rem;
+  margin-top: 1.1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.drift li {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr) 3.2rem;
+  align-items: center;
+  gap: 0.9rem;
+  font-size: 0.95rem;
+}
+
+.drift-bar {
+  height: 0.7rem;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+}
+
+.drift-bar span {
+  display: block;
+  height: 100%;
+  background: var(--wait);
+}
+
+.drift-bar span.is-large {
+  background: var(--fail);
+}
+
+.drift-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Ask the model --------------------------------------------------------------------- */
+
+.ask {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 1rem 1.25rem;
+  max-width: 48rem;
+  margin-top: 1.25rem;
+}
+
+.ask label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.ask .wide {
+  grid-column: 1 / -1;
+}
+
+.ask input,
+.ask select {
+  width: 100%;
+  padding: 0.55rem 0.6rem;
+  font: inherit;
+  font-weight: 400;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 1px solid var(--soft);
+  border-radius: 3px;
+}
+
+.ask select.is-capitalized {
+  text-transform: capitalize;
+}
+
+.button {
+  align-self: end;
+  padding: 0.65rem 1.1rem;
+  font: inherit;
+  font-weight: 650;
+  color: var(--sheet);
+  background: var(--ink);
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--focus);
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.answer {
+  max-width: 48rem;
+  min-height: 5.5rem;
+  margin-top: 1.25rem;
+}
+
+.answer-figure {
+  font-size: 3.4rem;
+  font-weight: 750;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.answer .is-problem {
+  color: var(--fail);
+  font-weight: 600;
+}
+
+.how {
+  padding-top: 2rem;
+  border-top: 1px solid var(--ink);
+}
+
+@media (max-width: 44rem) {
+  /* On a phone the track turns: steps stack, with the line running down the side. */
+  .track {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .track li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 0 0 0.9rem 1.75rem;
+  }
+
+  .track li::before {
+    top: 0.45rem;
+    bottom: -0.45rem;
+    left: 0.45rem;
+    right: auto;
+    width: 2px;
+    height: auto;
+  }
+
+  .drift li {
+    grid-template-columns: minmax(0, 1fr) 3.2rem;
+  }
+
+  .drift-bar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-executing .node,
+  .is-starting .node {
+    animation: none;
+    box-shadow: 0 0 0 4px rgb(11 122 110 / 0.22);
+  }
+}

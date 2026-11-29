@@ -35,3 +35,16 @@ jobs:
         run: python -m pipeline.data data
       - name: Prepare, train and evaluate, as SageMaker would
         run: python -m pipeline.local data/bank-additional-full.csv --min-auc 0.75
+
+  status-page:
+    name: Status page (build and image)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t mlops-status .
+      - name: The image starts and answers without AWS access
+        run: |
+          docker run -d --name app -p 8000:8000 mlops-status
+          sleep 3
+          curl -fsS http://localhost:8000/api/status | grep '"connected":false'
+          curl -fsS http://localhost:8000/ | grep -q "Model pipeline"
