@@ -1,0 +1,38 @@
+name: Deploy
+
+# Approves a model version from the registry and puts it behind the endpoint.
+# Runs in the "production" environment: add yourself as a required reviewer
+# under Settings > Environments and every deployment waits for your click.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Registry version to deploy (leave empty for the newest)"
+        default: ""
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency: deploy
+
+jobs:
+  deploy:
+    name: Approve and deploy
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install boto3
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-west-2
+      - name: Approve, deploy and test
+        env:
+          VERSION: ${{ inputs.version }}
+        run: python -m pipeline.deploy ${VERSION:+--version "$VERSION"}

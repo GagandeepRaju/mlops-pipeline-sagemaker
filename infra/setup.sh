@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# One-time AWS setup for the pipeline. Run it in AWS CloudShell:
+#
+#     bash setup.sh
+#
+# It creates only things that cost nothing while idle:
+#   - an S3 bucket for data, code, models and run outputs
+#   - a role that SageMaker's jobs and the pipeline run as
+#   - a model package group (the registry that holds model versions)
+#   - a role that GitHub Actions can assume for this one repository, with no
+#     stored keys (GitHub proves which repository is asking, through OpenID Connect)
+#
+# Nothing here starts a job. Safe to run again.
+set -euo pipefail
+
+REGION="${DEPLOY_REGION:-us-west-2}"
+PROJECT="mlops-bank"
+REPO="${GITHUB_REPO:-GagandeepRaju/mlops-pipeline-sagemaker}"
+export AWS_REGION="$REGION" AWS_DEFAULT_REGION="$REGION" AWS_PAGER=""
+
+say() { printf '\n==> %s\n' "$*"; }
+
+ACCOUNT="$(aws sts get-caller-identity --query Account --output text)"
+BUCKET="$PROJECT-$ACCOUNT-$REGION"
+SAGEMAKER_ROLE="$PROJECT-sagemaker"
+GITHUB_ROLE="$PROJECT-github"
+GROUP="$PROJECT-models"
+OIDC_HOST="token.actions.githubusercontent.com"
+OIDC_ARN="arn:aws:iam::$ACCOUNT:oidc-provider/$OIDC_HOST"
+SAGEMAKER_ROLE_ARN="arn:aws:iam::$ACCOUNT:role/$SAGEMAKER_ROLE"
+
+say "S3 bucket $BUCKET"
+if ! aws s3api head-bucket --bucket "$BUCKET" 2>/dev/null; then
+  if [[ "$REGION" == "us-east-1" ]]; then
+    aws s3api create-bucket --bucket "$BUCKET" >/dev/null
+  else
+    aws s3api create-bucket --bucket "$BUCKET" \
+      --create-bucket-configuration "LocationConstraint=$REGION" >/dev/null
+  fi
+fi
+
+say "Role for SageMaker: $SAGEMAKER_ROLE"
+if ! aws iam get-role --role-name "$SAGEMAKER_ROLE" >/dev/null 2>&1; then
+  aws iam create-role --role-name "$SAGEMAKER_ROLE" \
+    --description "Runs the mlops-bank pipeline and its jobs" \
+    --assume-role-policy-document '{
+      "Version": "2012-10-17",
+      "Statement": [{"Effect": "Allow", "Principal": {"Service": "sagemaker.amazonaws.com"}, "Action": "sts:AssumeRole"}]
+    }' >/dev/null
+fi
+# AWS's managed policy covers what pipeline steps need (start and watch jobs,
+# write logs, pull the container). A production setup would narrow it down.
+aws iam attach-role-policy --role-name "$SAGEMAKER_ROLE" \
+  --policy-arn arn:aws:iam::aws:policy/AmazonSageMakerFullAccess
+# The managed policy only reaches buckets with "sagemaker" in the name, so this one is added.
+aws iam put-role-policy --role-name "$SAGEMAKER_ROLE" --policy-name project-bucket --policy-document "{
+  \"Version\": \"2012-10-17\",
+  \"Statement\": [
+    {\"Effect\": \"Allow\", \"Action\": [\"s3:GetObject\", \"s3:PutObject\", \"s3:AbortMultipartUpload\"],
+     \"Resource\": \"arn:aws:s3:::$BUCKET/*\"},
+    {\"Effect\": \"Allow\", \"Action\": [\"s3:ListBucket\", \"s3:GetBucketLocation\"],
+     \"Resource\": \"arn:aws:s3:::$BUCKET\"}
+  ]
+}"
+
+say "Model registry group $GROUP"
+if ! aws sagemaker describe-model-package-group --model-package-group-name "$GROUP" >/dev/null 2>&1; then
+  aws sagemaker create-model-package-group --model-package-group-name "$GROUP" \
+    --model-package-group-description "Versions of the bank marketing model" >/dev/null
+fi
+
+say "Letting GitHub Actions in $REPO sign in without stored keys"
+if ! aws iam get-open-id-connect-provider --open-id-connect-provider-arn "$OIDC_ARN" >/dev/null 2>&1; then
+  aws iam create-open-id-connect-provider --url "https://$OIDC_HOST" \
+    --client-id-list sts.amazonaws.com \
+    --thumbprint-list 6938fd4d98bab03faadb97b34396831e3780aea1 >/dev/null
+fi
+# Only workflows of this repository, on the main branch or in its "production"
+# environment, can take this role.
+TRUST="{
+  \"Version\": \"2012-10-17\",
+  \"Statement\": [{
+    \"Effect\": \"Allow\",
+    \"Principal\": {\"Federated\": \"$OIDC_ARN\"},
+    \"Action\": \"sts:AssumeRoleWithWebIdentity\",
+    \"Condition\": {
+      \"StringEquals\": {\"$OIDC_HOST:aud\": \"sts.amazonaws.com\"},
+      \"StringLike\": {\"$OIDC_HOST:sub\": [
+        \"repo:$REPO:ref:refs/heads/main\",
+        \"repo:$REPO:environment:production\"
+      ]}
+    }
+  }]
+}"
+if aws iam get-role --role-name "$GITHUB_ROLE" >/dev/null 2>&1; then
+  aws iam update-assume-role-policy --role-name "$GITHUB_ROLE" --policy-document "$TRUST"
+else
+  aws iam create-role --role-name "$GITHUB_ROLE" \
+    --description "GitHub Actions for $REPO: run the pipeline and deploy" \
+    --assume-role-policy-document "$TRUST" >/dev/null
+fi
+SM="arn:aws:sagemaker:$REGION:$ACCOUNT"
+aws iam put-role-policy --role-name "$GITHUB_ROLE" --policy-name run-and-deploy --policy-document "{
+  \"Version\": \"2012-10-17\",
+  \"Statement\": [
+    {\"Sid\": \"ProjectBucket\", \"Effect\": \"Allow\",
+     \"Action\": [\"s3:GetObject\", \"s3:PutObject\"], \"Resource\": \"arn:aws:s3:::$BUCKET/*\"},
+    {\"Sid\": \"ListBucket\", \"Effect\": \"Allow\",
+     \"Action\": \"s3:ListBucket\", \"Resource\": \"arn:aws:s3:::$BUCKET\"},
+    {\"Sid\": \"Pipeline\", \"Effect\": \"Allow\",
+     \"Action\": [\"sagemaker:CreatePipeline\", \"sagemaker:UpdatePipeline\", \"sagemaker:DescribePipeline\",
+                \"sagemaker:StartPipelineExecution\", \"sagemaker:StopPipelineExecution\",
+                \"sagemaker:DescribePipelineExecution\", \"sagemaker:ListPipelineExecutionSteps\",
+                \"sagemaker:ListPipelineExecutions\"],
+     \"Resource\": \"$SM:pipeline/$PROJECT-pipeline*\"},
+    {\"Sid\": \"Registry\", \"Effect\": \"Allow\",
+     \"Action\": [\"sagemaker:DescribeModelPackage\", \"sagemaker:UpdateModelPackage\",
+                \"sagemaker:DescribeModelPackageGroup\"],
+     \"Resource\": [\"$SM:model-package/$GROUP/*\", \"$SM:model-package-group/$GROUP\"]},
+    {\"Sid\": \"Deploy\", \"Effect\": \"Allow\",
+     \"Action\": [\"sagemaker:CreateModel\", \"sagemaker:DeleteModel\", \"sagemaker:DescribeModel\",
+                \"sagemaker:CreateEndpointConfig\", \"sagemaker:DeleteEndpointConfig\",
+                \"sagemaker:DescribeEndpointConfig\", \"sagemaker:CreateEndpoint\", \"sagemaker:UpdateEndpoint\",
+                \"sagemaker:DescribeEndpoint\", \"sagemaker:InvokeEndpoint\"],
+     \"Resource\": [\"$SM:model/$PROJECT*\", \"$SM:endpoint-config/$PROJECT*\", \"$SM:endpoint/$PROJECT\"]},
+    {\"Sid\": \"Lists\", \"Effect\": \"Allow\",
+     \"Action\": [\"sagemaker:ListModelPackages\", \"sagemaker:ListModels\", \"sagemaker:ListEndpointConfigs\"],
+     \"Resource\": \"*\"},
+    {\"Sid\": \"HandRoleToSageMaker\", \"Effect\": \"Allow\",
+     \"Action\": \"iam:PassRole\", \"Resource\": \"$SAGEMAKER_ROLE_ARN\",
+     \"Condition\": {\"StringEquals\": {\"iam:PassedToService\": \"sagemaker.amazonaws.com\"}}}
+  ]
+}"
+
+cat <<DONE
+
+Done. Nothing is running and nothing bills until the pipeline is started.
+
+GitHub needs to know which role to use. In the repository on github.com:
+  Settings > Secrets and variables > Actions > Variables > New repository variable
+
+    Name:   AWS_ROLE_ARN
+    Value:  arn:aws:iam::$ACCOUNT:role/$GITHUB_ROLE
+
+Then start the pipeline from the repository's Actions tab: Pipeline > Run workflow.
+DONE

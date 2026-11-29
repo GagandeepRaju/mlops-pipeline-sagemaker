@@ -1,0 +1,40 @@
+name: Pipeline
+
+# Starts a run of the SageMaker pipeline and reports the result. Started by hand
+# from the Actions tab: each run uses a few minutes of AWS compute.
+on:
+  workflow_dispatch:
+    inputs:
+      data_through:
+        description: "Use only the first N months of data, to replay the past (0 = all 26)"
+        default: "0"
+      instance_type:
+        description: "Instance type for the jobs"
+        default: "ml.m5.large"
+
+permissions:
+  id-token: write # lets the job prove to AWS which repository it is; no stored keys
+  contents: read
+
+concurrency: pipeline
+
+jobs:
+  run:
+    name: Run on SageMaker
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install boto3
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-west-2
+      - name: Start the pipeline and wait for it
+        env:
+          DATA_THROUGH: ${{ inputs.data_through }}
+          INSTANCE_TYPE: ${{ inputs.instance_type }}
+        run: python -m pipeline.run --data-through "$DATA_THROUGH" --instance-type "$INSTANCE_TYPE"

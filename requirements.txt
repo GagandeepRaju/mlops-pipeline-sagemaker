@@ -1,0 +1,7 @@
+# For running the pipeline scripts and the steps on your own machine.
+# Inside SageMaker the steps run in AWS's scikit-learn 1.9 container instead.
+boto3>=1.40
+joblib>=1.4
+numpy>=2.0
+pandas>=2.2
+scikit-learn==1.9.1
