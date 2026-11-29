@@ -10,27 +10,32 @@ set -euo pipefail
 
 REGION="${DEPLOY_REGION:-us-west-2}"
 export AWS_REGION="$REGION" AWS_DEFAULT_REGION="$REGION" AWS_PAGER=""
+# SageMaker has thousands of quotas, and AWS limits how fast they can be read.
+# So: read the whole list once, slowly and with patience, and keep it for an hour.
+export AWS_RETRY_MODE=adaptive AWS_MAX_ATTEMPTS=15
+CACHE="${TMPDIR:-/tmp}/sagemaker-quotas-$REGION.json"
 
-# Finds the code AWS uses for a quota, given its name. The answer is requested
-# as JSON because with text output the AWS CLI answers page by page, which
-# gives one line per page instead of one value.
-quota_code() {
-  local name="$1" list code
-  for list in list-service-quotas list-aws-default-service-quotas; do
-    code="$(aws service-quotas "$list" --service-code sagemaker --output json \
-      --query "Quotas[?QuotaName=='$name'].QuotaCode | [0]" | tr -d '"[:space:]')"
-    if [[ -n "$code" && "$code" != "null" ]]; then
-      echo "$code"
-      return 0
-    fi
-  done
-  return 1
-}
+if [[ ! -s "$CACHE" || -n "$(find "$CACHE" -mmin +60 2>/dev/null)" ]]; then
+  echo "Reading this account's SageMaker limits (takes up to a minute)..."
+  if ! aws service-quotas list-service-quotas --service-code sagemaker \
+      --page-size 100 --output json >"$CACHE.part"; then
+    rm -f "$CACHE.part"
+    echo "AWS is still limiting requests. Wait a minute and run this again."
+    exit 1
+  fi
+  mv "$CACHE.part" "$CACHE"
+fi
 
 if [[ "${1:-}" == "request" ]]; then
   for kind in "processing job usage" "training job usage"; do
     name="ml.m5.large for $kind"
-    if ! code="$(quota_code "$name")"; then
+    code="$(python3 - "$CACHE" "$name" <<'PY'
+import json, sys
+quotas = json.load(open(sys.argv[1]))["Quotas"]
+print(next((q["QuotaCode"] for q in quotas if q["QuotaName"] == sys.argv[2]), ""))
+PY
+)"
+    if [[ -z "$code" ]]; then
       echo "Couldn't find the quota \"$name\". Request it in the console: Service Quotas > Amazon SageMaker."
       continue
     fi
@@ -44,7 +49,15 @@ if [[ "${1:-}" == "request" ]]; then
 fi
 
 echo "Instance types this account can use now (limit, name):"
-# shellcheck disable=SC2016  # the backticks belong to the query language, not the shell
-aws service-quotas list-service-quotas --service-code sagemaker \
-  --query 'Quotas[?Value > `0` && (contains(QuotaName, `"processing job usage"`) || contains(QuotaName, `"training job usage"`))].[Value,QuotaName]' \
-  --output text | sort -k2 || true
+python3 - "$CACHE" <<'PY'
+import json, sys
+quotas = json.load(open(sys.argv[1]))["Quotas"]
+usable = sorted(
+    (q["QuotaName"], q["Value"]) for q in quotas
+    if q["Value"] > 0 and ("processing job usage" in q["QuotaName"] or "training job usage" in q["QuotaName"])
+)
+for name, value in usable:
+    print(f"  {value:g}\t{name}")
+if not usable:
+    print("  none: every processing and training instance type is at zero")
+PY
