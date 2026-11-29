@@ -83,7 +83,22 @@ if ! aws iam get-open-id-connect-provider --open-id-connect-provider-arn "$OIDC_
     --thumbprint-list 6938fd4d98bab03faadb97b34396831e3780aea1 >/dev/null
 fi
 # Only workflows of this repository, on the main branch or in its "production"
-# environment, can take this role.
+# environment, can take this role. GitHub names the repository in one of two
+# ways: by name only (repositories created before July 2026), or by name plus
+# permanent numeric IDs (newer ones), so that a renamed or re-created
+# repository can't inherit the access. Both forms are accepted here.
+OWNER="${REPO%%/*}"
+NAME="${REPO##*/}"
+IDS="$(curl -fsS "https://api.github.com/repos/$REPO" 2>/dev/null \
+  | python3 -c 'import json, sys; d = json.load(sys.stdin); print(d["owner"]["id"], d["id"])' 2>/dev/null || true)"
+if [[ -n "$IDS" ]]; then
+  read -r OWNER_ID REPO_ID <<<"$IDS"
+else
+  echo "Couldn't look up the repository's IDs on GitHub (is it private?). Matching any ID for this name."
+  OWNER_ID="*"
+  REPO_ID="*"
+fi
+WITH_IDS="$OWNER@$OWNER_ID/$NAME@$REPO_ID"
 TRUST="{
   \"Version\": \"2012-10-17\",
   \"Statement\": [{
@@ -94,7 +109,9 @@ TRUST="{
       \"StringEquals\": {\"$OIDC_HOST:aud\": \"sts.amazonaws.com\"},
       \"StringLike\": {\"$OIDC_HOST:sub\": [
         \"repo:$REPO:ref:refs/heads/main\",
-        \"repo:$REPO:environment:production\"
+        \"repo:$REPO:environment:production\",
+        \"repo:$WITH_IDS:ref:refs/heads/main\",
+        \"repo:$WITH_IDS:environment:production\"
       ]}
     }
   }]

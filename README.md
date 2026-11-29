@@ -43,7 +43,7 @@ Every step and the endpoint run in the same AWS scikit-learn container, so libra
 
 **The call duration is left out.** The dataset includes how long each call lasted. It is the strongest predictor, and useless: it is only known once the call is over. A model meant to decide whom to call can't have it.
 
-**No stored AWS keys.** GitHub Actions gets short-lived credentials through OpenID Connect. The AWS role trusts only this repository's `main` branch and its `production` environment.
+**No stored AWS keys.** GitHub Actions gets short-lived credentials through OpenID Connect. The AWS role trusts only this repository's `main` branch and its `production` environment, identified by GitHub's permanent repository and owner IDs as well as by name, so a renamed or re-created repository can't inherit the access.
 
 **Runs are started by hand.** A run costs a few cents of compute, so nothing starts on push. CI runs the same step code on the real data for free on every change (`pipeline/local.py`).
 
