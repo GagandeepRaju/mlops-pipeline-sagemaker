@@ -153,7 +153,7 @@ def from_env() -> Flask:
             # The access key tells us which AWS account, and so which bucket, to read.
             settings = Settings.from_aws(session)
             break
-        except (ClientError, BotoCoreError):
+        except Exception:  # noqa: BLE001 - whatever went wrong, the page must still start
             time.sleep(2)
     if settings is None:
         return create_app(static_dir=static_dir)
