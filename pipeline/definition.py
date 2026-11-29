@@ -68,7 +68,7 @@ def build(settings: Settings) -> dict:
     def processing(script: str, arguments: list, inputs: list, outputs: list) -> dict:
         return {
             "ProcessingResources": {
-                "ClusterConfig": {"InstanceType": param("InstanceType"), "InstanceCount": 1, "VolumeSizeInGB": 10}
+                "ClusterConfig": {"InstanceType": param("ProcessingInstanceType"), "InstanceCount": 1, "VolumeSizeInGB": 10}
             },
             "AppSpecification": {
                 "ImageUri": settings.image,
@@ -130,7 +130,7 @@ def build(settings: Settings) -> dict:
                 channel("code", param("CodeUrl"), content_type=None),
             ],
             "OutputDataConfig": {"S3OutputPath": run_url("train")},
-            "ResourceConfig": {"InstanceType": param("InstanceType"), "InstanceCount": 1, "VolumeSizeInGB": 10},
+            "ResourceConfig": {"InstanceType": param("TrainingInstanceType"), "InstanceCount": 1, "VolumeSizeInGB": 10},
             "StoppingCondition": {"MaxRuntimeInSeconds": 1800},
         },
     }
@@ -252,7 +252,9 @@ def build(settings: Settings) -> dict:
             parameter("LearningRate", "String", "0.06"),
             parameter("MaxIterations", "String", "300"),
             parameter("MaxDepth", "String", "6"),
-            parameter("InstanceType", "String", settings.instance_type),
+            # Separate, because an AWS account's quotas for the two kinds of job are separate.
+            parameter("ProcessingInstanceType", "String", settings.instance_type),
+            parameter("TrainingInstanceType", "String", settings.instance_type),
         ],
         "Steps": [prepare, train, evaluate, gate],
     }

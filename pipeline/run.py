@@ -110,7 +110,8 @@ def report(s3, settings: Settings, execution_id: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--data-through", default="0", help="Use only the first N months of data; 0 means all")
-    parser.add_argument("--instance-type", help="Instance type for the jobs, if not the default")
+    parser.add_argument("--processing-instance", help="Instance type for the prepare and evaluate jobs")
+    parser.add_argument("--training-instance", help="Instance type for the training job")
     parser.add_argument("--no-wait", action="store_true")
     args = parser.parse_args()
 
@@ -128,8 +129,10 @@ def main() -> int:
         "DataThroughPeriod": str(args.data_through),
         "GitCommit": os.environ.get("GITHUB_SHA", "local")[:12],
     }
-    if args.instance_type:
-        parameters["InstanceType"] = args.instance_type
+    if args.processing_instance:
+        parameters["ProcessingInstanceType"] = args.processing_instance
+    if args.training_instance:
+        parameters["TrainingInstanceType"] = args.training_instance
     execution_arn = sagemaker.start_pipeline_execution(
         PipelineName=settings.pipeline_name,
         PipelineExecutionDescription=f"Data through period {args.data_through}",
