@@ -13,7 +13,7 @@ BUCKET="$PROJECT-$ACCOUNT-$REGION"
 GROUP="$PROJECT-models"
 
 printf 'This deletes the %s endpoint, pipeline, model versions, the S3 bucket %s\n' "$PROJECT" "$BUCKET"
-printf 'and the IAM roles %s-sagemaker and %s-github. It cannot be undone.\n' "$PROJECT" "$PROJECT"
+printf 'the IAM roles %s-sagemaker and %s-github and the IAM user %s-app. It cannot be undone.\n' "$PROJECT" "$PROJECT" "$PROJECT"
 read -r -p 'Type "delete" to go ahead: ' answer
 [[ "$answer" == "delete" ]] || { echo "Nothing was deleted."; exit 0; }
 
@@ -34,6 +34,13 @@ for package in $(aws sagemaker list-model-packages --model-package-group-name "$
   quiet aws sagemaker delete-model-package --model-package-name "$package"
 done
 quiet aws sagemaker delete-model-package-group --model-package-group-name "$GROUP"
+
+for key in $(aws iam list-access-keys --user-name "$PROJECT-app" \
+    --query 'AccessKeyMetadata[].AccessKeyId' --output text 2>/dev/null); do
+  quiet aws iam delete-access-key --user-name "$PROJECT-app" --access-key-id "$key"
+done
+quiet aws iam delete-user-policy --user-name "$PROJECT-app" --policy-name read-status
+quiet aws iam delete-user --user-name "$PROJECT-app"
 
 quiet aws iam delete-role-policy --role-name "$PROJECT-github" --policy-name run-and-deploy
 quiet aws iam delete-role --role-name "$PROJECT-github"

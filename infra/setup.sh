@@ -9,8 +9,14 @@
 #   - a model package group (the registry that holds model versions)
 #   - a role that GitHub Actions can assume for this one repository, with no
 #     stored keys (GitHub proves which repository is asking, through OpenID Connect)
+#   - a read-only user for the status page (it can list runs and model
+#     versions, read run reports, and ask the endpoint for predictions)
 #
 # Nothing here starts a job. Safe to run again.
+#
+# Later, when the status page is ready for its access key:
+#
+#     bash setup.sh app-key
 set -euo pipefail
 
 REGION="${DEPLOY_REGION:-us-west-2}"
@@ -25,6 +31,7 @@ BUCKET="$PROJECT-$ACCOUNT-$REGION"
 SAGEMAKER_ROLE="$PROJECT-sagemaker"
 GITHUB_ROLE="$PROJECT-github"
 GROUP="$PROJECT-models"
+APP_USER="$PROJECT-app"
 OIDC_HOST="token.actions.githubusercontent.com"
 OIDC_ARN="arn:aws:iam::$ACCOUNT:oidc-provider/$OIDC_HOST"
 SAGEMAKER_ROLE_ARN="arn:aws:iam::$ACCOUNT:role/$SAGEMAKER_ROLE"
@@ -131,6 +138,47 @@ aws iam put-role-policy --role-name "$GITHUB_ROLE" --policy-name run-and-deploy 
      \"Condition\": {\"StringEquals\": {\"iam:PassedToService\": \"sagemaker.amazonaws.com\"}}}
   ]
 }"
+
+say "Read-only user for the status page: $APP_USER"
+if ! aws iam get-user --user-name "$APP_USER" >/dev/null 2>&1; then
+  aws iam create-user --user-name "$APP_USER" >/dev/null
+fi
+aws iam put-user-policy --user-name "$APP_USER" --policy-name read-status --policy-document "{
+  \"Version\": \"2012-10-17\",
+  \"Statement\": [
+    {\"Effect\": \"Allow\",
+     \"Action\": [\"sagemaker:ListPipelineExecutions\", \"sagemaker:DescribePipelineExecution\",
+                \"sagemaker:ListPipelineExecutionSteps\"],
+     \"Resource\": \"$SM:pipeline/$PROJECT-pipeline*\"},
+    {\"Effect\": \"Allow\", \"Action\": \"sagemaker:DescribeModelPackage\",
+     \"Resource\": \"$SM:model-package/$GROUP/*\"},
+    {\"Effect\": \"Allow\", \"Action\": \"sagemaker:ListModelPackages\", \"Resource\": \"*\"},
+    {\"Effect\": \"Allow\", \"Action\": [\"sagemaker:DescribeEndpoint\", \"sagemaker:InvokeEndpoint\"],
+     \"Resource\": \"$SM:endpoint/$PROJECT\"},
+    {\"Effect\": \"Allow\", \"Action\": \"s3:GetObject\", \"Resource\": \"arn:aws:s3:::$BUCKET/runs/*\"}
+  ]
+}"
+
+if [[ "${1:-}" == "app-key" ]]; then
+  key_count="$(aws iam list-access-keys --user-name "$APP_USER" --query 'length(AccessKeyMetadata)' --output text)"
+  if [[ "$key_count" != "0" && "${NEW_KEY:-}" != "1" ]]; then
+    echo "The status page already has an access key. To make a replacement: NEW_KEY=1 bash $0 app-key"
+    exit 0
+  fi
+  read -r key_id key_secret < <(aws iam create-access-key --user-name "$APP_USER" \
+    --query 'AccessKey.[AccessKeyId,SecretAccessKey]' --output text)
+  cat <<KEY
+
+The status page signs in to AWS with the key below. It can only read this
+project's runs and model versions and ask its endpoint for predictions. It is
+shown once: enter it on the web server now, and don't paste it anywhere else.
+
+    Access key ID:      $key_id
+    Secret access key:  $key_secret
+
+KEY
+  exit 0
+fi
 
 cat <<DONE
 
