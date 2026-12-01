@@ -28,23 +28,21 @@ if [[ ! -s "$CACHE" || -n "$(find "$CACHE" -mmin +60 2>/dev/null)" ]]; then
 fi
 
 if [[ "${1:-}" == "request" ]]; then
-  for kind in "processing job usage"; do
-    name="ml.m5.large for $kind"
-    code="$(python3 - "$CACHE" "$name" <<'PY'
+  name="ml.m5.large for processing job usage"
+  code="$(python3 - "$CACHE" "$name" <<'PY'
 import json, sys
 quotas = json.load(open(sys.argv[1]))["Quotas"]
 print(next((q["QuotaCode"] for q in quotas if q["QuotaName"] == sys.argv[2]), ""))
 PY
 )"
-    if [[ -z "$code" ]]; then
-      echo "Couldn't find the quota \"$name\". Request it in the console: Service Quotas > Amazon SageMaker."
-      continue
-    fi
-    aws service-quotas request-service-quota-increase --service-code sagemaker \
-      --quota-code "$code" --desired-value 1 \
-      --query 'RequestedQuota.[QuotaName,Status]' --output text \
-      || echo "The request for \"$name\" was not accepted (see the message above)."
-  done
+  if [[ -z "$code" ]]; then
+    echo "Couldn't find the quota \"$name\". Request it in the console: Service Quotas > Amazon SageMaker."
+    exit 1
+  fi
+  aws service-quotas request-service-quota-increase --service-code sagemaker \
+    --quota-code "$code" --desired-value 1 \
+    --query 'RequestedQuota.[QuotaName,Status]' --output text \
+    || echo "The request for \"$name\" was not accepted (see the message above)."
   echo "AWS usually answers small requests within minutes to a day, by email."
   exit 0
 fi
