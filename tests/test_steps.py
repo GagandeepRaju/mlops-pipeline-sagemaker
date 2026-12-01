@@ -2,6 +2,7 @@
 
 import json
 import tarfile
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -111,6 +112,24 @@ def test_the_model_learns_the_signal(local_run):
 def test_the_model_archive_holds_what_the_endpoint_needs(local_run):
     with tarfile.open(local_run["model"]) as tar:
         assert sorted(tar.getnames()) == ["model.joblib", "model_info.json"]
+
+
+def test_the_training_script_runs_the_way_the_pipeline_calls_it(local_run, tmp_path):
+    """As a processing job: folders in, model.tar.gz and a readable report out."""
+    import subprocess
+    import sys
+
+    prepared = local_run["model"].parents[1] / "prepared"
+    done = subprocess.run(
+        [sys.executable, str(Path(prepare.__file__).with_name("train.py")), "--train", str(prepared / "train"), "--validation", str(prepared / "validation"),
+         "--model-dir", str(tmp_path / "model"), "--report-dir", str(tmp_path / "report"), "--max-iter", "20"],
+        capture_output=True, text=True, check=True,
+    )
+    assert "validation_auc=" in done.stdout
+    assert [file.name for file in (tmp_path / "model").iterdir()] == ["model.tar.gz"]
+    with tarfile.open(tmp_path / "model" / "model.tar.gz") as tar:
+        assert sorted(tar.getnames()) == ["model.joblib", "model_info.json"]
+    assert json.loads((tmp_path / "report" / "model_info.json").read_text())["hyperparameters"]["max_iter"] == 20
 
 
 def test_a_retrained_model_is_compared_with_the_one_in_production(raw_dir, tmp_path):

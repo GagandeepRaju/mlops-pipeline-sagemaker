@@ -11,7 +11,6 @@ from __future__ import annotations
 import argparse
 import shutil
 import sys
-import tarfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "steps"))
@@ -29,18 +28,12 @@ def run(raw_csv: Path, work: Path, data_through: int = 0, champion: Path | None 
     data_report = prepare.run(work / "input", work / "prepared", data_through, 0.15, 0.15)
     info = train.run(work / "prepared" / "train", work / "prepared" / "validation", work / "model", 0.06, 300, 6)
 
-    # SageMaker would do this packing itself at the end of the training job.
-    (work / "packed").mkdir()
-    with tarfile.open(work / "packed" / "model.tar.gz", "w:gz") as tar:
-        for file in (work / "model").iterdir():
-            tar.add(file, arcname=file.name)
-
     champion_dir = work / "champion"
     champion_dir.mkdir()
     if champion:
         shutil.copy(champion, champion_dir / "model.tar.gz")
-    evaluation = evaluate.run(work / "packed", champion_dir, work / "prepared" / "test", work / "evaluation")
-    return {"data": data_report, "training": info, "evaluation": evaluation, "model": work / "packed" / "model.tar.gz"}
+    evaluation = evaluate.run(work / "model", champion_dir, work / "prepared" / "test", work / "evaluation")
+    return {"data": data_report, "training": info, "evaluation": evaluation, "model": work / "model" / "model.tar.gz"}
 
 
 if __name__ == "__main__":

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Shows which instance types this AWS account may use for SageMaker jobs.
-# New accounts often start with a limit of zero for many of them.
+# Shows which instance types this AWS account may use for SageMaker processing
+# jobs, the only kind of job the pipeline runs. New accounts often start with a
+# limit of zero for many of them.
 #
 #     bash quotas.sh            list the instance types with a limit above zero
-#     bash quotas.sh request    ask AWS to raise ml.m5.large to 1 for both kinds of job
+#     bash quotas.sh request    ask AWS to raise ml.m5.large to 1 for processing jobs
 #
 # Asking for a higher limit is free; you pay only for jobs that run.
 set -euo pipefail
@@ -27,7 +28,7 @@ if [[ ! -s "$CACHE" || -n "$(find "$CACHE" -mmin +60 2>/dev/null)" ]]; then
 fi
 
 if [[ "${1:-}" == "request" ]]; then
-  for kind in "processing job usage" "training job usage"; do
+  for kind in "processing job usage"; do
     name="ml.m5.large for $kind"
     code="$(python3 - "$CACHE" "$name" <<'PY'
 import json, sys
@@ -54,10 +55,10 @@ import json, sys
 quotas = json.load(open(sys.argv[1]))["Quotas"]
 usable = sorted(
     (q["QuotaName"], q["Value"]) for q in quotas
-    if q["Value"] > 0 and ("processing job usage" in q["QuotaName"] or "training job usage" in q["QuotaName"])
+    if q["Value"] > 0 and "processing job usage" in q["QuotaName"]
 )
 for name, value in usable:
     print(f"  {value:g}\t{name}")
 if not usable:
-    print("  none: every processing and training instance type is at zero")
+    print("  none: every processing instance type is at zero")
 PY

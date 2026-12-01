@@ -2,12 +2,11 @@
 
 The definition is the JSON document SageMaker Pipelines runs. It is written
 here directly, without the SageMaker SDK: each step's "Arguments" is the same
-request the matching API takes (CreateProcessingJob, CreateTrainingJob,
-CreateModelPackage), and values that are only known at run time are written as
-small expressions:
+request the matching API takes (CreateProcessingJob, CreateModelPackage), and
+values that are only known at run time are written as small expressions:
 
     {"Get": "Parameters.MinAuc"}                 a pipeline parameter
-    {"Get": "Steps.TrainModel.ModelArtifacts..."} an output of an earlier step
+    {"Get": "Steps.TrainModel.ProcessingOutputConfig..."} an output of an earlier step
     {"Std:Join": {...}}                           strings joined at run time
     {"Std:JsonGet": {...}}                        a value read from a step's JSON output
 
@@ -42,7 +41,8 @@ def build(settings: Settings) -> dict:
     """Returns the pipeline definition as a dictionary ready for json.dumps."""
     # Everything a run writes goes under runs/<execution id>/, so a run can be traced afterwards.
     run_url = lambda *parts: join(settings.s3("runs"), {"Get": "Execution.PipelineExecutionId"}, *parts)  # noqa: E731
-    model_url = {"Get": "Steps.TrainModel.ModelArtifacts.S3ModelArtifacts"}
+    model_folder = processing_output("TrainModel", "model")
+    model_url = join(model_folder, "model.tar.gz")
 
     def s3_input(name: str, uri, local_path: str) -> dict:
         return {
@@ -97,42 +97,29 @@ def build(settings: Settings) -> dict:
         "PropertyFiles": [{"PropertyFileName": "DataReport", "OutputName": "report", "FilePath": "data_report.json"}],
     }
 
-    def channel(name: str, uri, content_type: str | None = "text/csv") -> dict:
-        source = {"S3DataSource": {"S3DataType": "S3Prefix", "S3Uri": uri, "S3DataDistributionType": "FullyReplicated"}}
-        config = {"ChannelName": name, "DataSource": source}
-        if content_type:
-            config["ContentType"] = content_type
-        return config
-
+    # Training runs as a processing job too. It needs nothing a training job adds, and
+    # an AWS account's allowance for training jobs is separate (and often zero).
     train = {
         "Name": "TrainModel",
-        "Type": "Training",
-        "Arguments": {
-            "AlgorithmSpecification": {
-                "TrainingImage": settings.image,
-                "TrainingInputMode": "File",
-                # The training script arrives as an input channel and is run directly.
-                "ContainerEntrypoint": ["python3", "/opt/ml/input/data/code/train.py"],
-                "ContainerArguments": [
-                    "--learning-rate", param("LearningRate"),
-                    "--max-iter", param("MaxIterations"),
-                    "--max-depth", param("MaxDepth"),
-                ],
-                "MetricDefinitions": [
-                    {"Name": "validation:auc", "Regex": "validation_auc=([0-9\\.]+)"},
-                    {"Name": "validation:average_precision", "Regex": "validation_average_precision=([0-9\\.]+)"},
-                ],
-            },
-            "RoleArn": settings.execution_role_arn,
-            "InputDataConfig": [
-                channel("train", processing_output("PrepareData", "train")),
-                channel("validation", processing_output("PrepareData", "validation")),
-                channel("code", param("CodeUrl"), content_type=None),
+        "Type": "Processing",
+        "Arguments": processing(
+            "train.py",
+            [
+                "--learning-rate", param("LearningRate"),
+                "--max-iter", param("MaxIterations"),
+                "--max-depth", param("MaxDepth"),
             ],
-            "OutputDataConfig": {"S3OutputPath": run_url("train")},
-            "ResourceConfig": {"InstanceType": param("TrainingInstanceType"), "InstanceCount": 1, "VolumeSizeInGB": 10},
-            "StoppingCondition": {"MaxRuntimeInSeconds": 1800},
-        },
+            [
+                s3_input("train", processing_output("PrepareData", "train"), "/opt/ml/processing/train"),
+                s3_input("validation", processing_output("PrepareData", "validation"), "/opt/ml/processing/validation"),
+            ],
+            [
+                # train.py writes model.tar.gz here, packed the way an endpoint expects.
+                s3_output("model", run_url("train", "model"), "/opt/ml/processing/model"),
+                s3_output("report", run_url("train", "report"), "/opt/ml/processing/report"),
+            ],
+        ),
+        "PropertyFiles": [{"PropertyFileName": "TrainingReport", "OutputName": "report", "FilePath": "model_info.json"}],
     }
 
     evaluate = {
@@ -142,7 +129,7 @@ def build(settings: Settings) -> dict:
             "evaluate.py",
             [],
             [
-                s3_input("model", model_url, "/opt/ml/processing/model"),
+                s3_input("model", model_folder, "/opt/ml/processing/model"),
                 # The production model, or a placeholder folder when there is none yet.
                 s3_input("champion", param("ChampionModelUrl"), "/opt/ml/processing/champion"),
                 s3_input("test", processing_output("PrepareData", "test"), "/opt/ml/processing/test"),
@@ -252,9 +239,8 @@ def build(settings: Settings) -> dict:
             parameter("LearningRate", "String", "0.06"),
             parameter("MaxIterations", "String", "300"),
             parameter("MaxDepth", "String", "6"),
-            # Separate, because an AWS account's quotas for the two kinds of job are separate.
+            # All three jobs are processing jobs, so one instance type (and one AWS quota) covers them.
             parameter("ProcessingInstanceType", "String", settings.instance_type),
-            parameter("TrainingInstanceType", "String", settings.instance_type),
         ],
         "Steps": [prepare, train, evaluate, gate],
     }

@@ -9,10 +9,7 @@ on:
         description: "Use only the first N months of data, to replay the past (0 = all 26)"
         default: "0"
       processing_instance:
-        description: "Instance type for the prepare and evaluate jobs"
-        default: "ml.m5.large"
-      training_instance:
-        description: "Instance type for the training job"
+        description: "Instance type for the prepare, train and evaluate jobs"
         default: "ml.m5.large"
 
 permissions:
@@ -40,7 +37,6 @@ jobs:
         env:
           DATA_THROUGH: ${{ inputs.data_through }}
           PROCESSING_INSTANCE: ${{ inputs.processing_instance }}
-          TRAINING_INSTANCE: ${{ inputs.training_instance }}
         run: >
           python -m pipeline.run --data-through "$DATA_THROUGH"
-          --processing-instance "$PROCESSING_INSTANCE" --training-instance "$TRAINING_INSTANCE"
+          --processing-instance "$PROCESSING_INSTANCE"

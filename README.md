@@ -29,7 +29,7 @@ GitHub Actions "Deploy" (manual approval) ────────────�
 | Step | Code | What it does |
 | --- | --- | --- |
 | PrepareData | `steps/prepare.py` | Validates the raw file (columns, types, ranges, labels) and stops the run if it is broken. Splits the rows into train, validation and test. Measures how far the newest data has drifted from the rest. |
-| TrainModel | `steps/train.py` | Trains a gradient boosting model. The preprocessing is part of the saved model, so the endpoint applies exactly what training used. |
+| TrainModel | `steps/train.py` | Trains a gradient boosting model and packs it as the archive the endpoint loads. The preprocessing is part of the saved model, so the endpoint applies exactly what training used. |
 | EvaluateModel | `steps/evaluate.py` | Scores the new model (the challenger) and the model currently in production (the champion) on the same test rows. |
 | QualityGate | pipeline condition | Continues only if test AUC is at least 0.75 **and** the new model is not worse than production by more than 0.005 AUC. |
 | RegisterModel | SageMaker Model Registry | Stores the model as a new version with its metrics, waiting for approval. |
@@ -46,6 +46,8 @@ Every step and the endpoint run in the same AWS scikit-learn container, so libra
 **The call duration is left out.** The dataset includes how long each call lasted. It is the strongest predictor, and useless: it is only known once the call is over. A model meant to decide whom to call can't have it.
 
 **No stored AWS keys.** GitHub Actions gets short-lived credentials through OpenID Connect. The AWS role trusts only this repository's `main` branch and its `production` environment, identified by GitHub's permanent repository and owner IDs as well as by name, so a renamed or re-created repository can't inherit the access.
+
+**Training runs as a processing job.** SageMaker has a separate job type for training, with its own per-account quota, and on a new AWS account that quota is often zero and a request to raise it can be refused. A scikit-learn model of this size needs none of what a training job adds (GPUs, distributed training, spot recovery), so all three steps run as processing jobs and one quota covers the pipeline. The cost is that `train.py` packs `model.tar.gz` itself, where a training job would have done it; a test checks the archive is what the endpoint expects.
 
 **Runs are started by hand.** A run costs a few cents of compute, so nothing starts on push. CI runs the same step code on the real data for free on every change (`pipeline/local.py`).
 
@@ -81,7 +83,7 @@ Rows are split at random, not by time. Tested strictly forward in time (train on
    ```
    This creates an S3 bucket, two IAM roles and the model registry group. None of it costs anything while idle.
 2. In the GitHub repository, add the variable the script prints (`AWS_ROLE_ARN`) under Settings > Secrets and variables > Actions > Variables.
-3. Actions > **Pipeline** > Run workflow. A run takes about 15 minutes and a few cents.
+3. Actions > **Pipeline** > Run workflow. A run takes about 15 minutes and a few cents. The account needs a quota of at least 1 for "ml.m5.large for processing job usage"; `bash infra/quotas.sh` shows what it has and `bash infra/quotas.sh request` asks AWS for it.
 4. Actions > **Deploy** > Run workflow, to approve the new version and put it behind the endpoint. The endpoint is serverless: no charge while idle.
 
 `bash infra/teardown.sh` removes everything.

@@ -55,7 +55,7 @@ def test_definition_is_plain_json(definition):
     [
         ("PrepareData", "CreateProcessingJob", {"ProcessingJobName": "x"}),
         ("EvaluateModel", "CreateProcessingJob", {"ProcessingJobName": "x"}),
-        ("TrainModel", "CreateTrainingJob", {"TrainingJobName": "x"}),
+        ("TrainModel", "CreateProcessingJob", {"ProcessingJobName": "x"}),
         ("RegisterModel", "CreateModelPackage", {}),
     ],
 )
@@ -65,7 +65,6 @@ def test_step_arguments_are_valid_api_requests(definition, step_name, operation,
     # Fields that take numbers or fixed choices can't hold the placeholder string.
     for path, example in {
         ("ProcessingResources", "ClusterConfig", "InstanceType"): "ml.m5.large",
-        ("ResourceConfig", "InstanceType"): "ml.m5.large",
         ("ModelApprovalStatus",): "PendingManualApproval",
     }.items():
         target = arguments
@@ -142,3 +141,24 @@ def test_every_step_and_the_endpoint_use_one_container(definition):
         for container in arguments.get("InferenceSpecification", {}).get("Containers", []):
             images.add(container["Image"])
     assert images - {None} == {SETTINGS.image}
+
+
+def test_no_step_needs_a_training_job(definition):
+    """An AWS account's training-job quota is separate from its processing-job quota and often zero."""
+    kinds = {step["Name"]: step["Type"] for step in steps(definition)}
+    assert kinds["TrainModel"] == "Processing"
+    assert "Training" not in kinds.values()
+    assert "TrainingInstanceType" not in {parameter["Name"] for parameter in definition["Parameters"]}
+
+
+def test_the_registered_model_is_the_archive_the_training_step_wrote(definition):
+    train = next(step for step in steps(definition) if step["Name"] == "TrainModel")
+    register = next(step for step in steps(definition) if step["Name"] == "RegisterModel")
+    evaluate = next(step for step in steps(definition) if step["Name"] == "EvaluateModel")
+    assert train["Arguments"]["AppSpecification"]["ContainerEntrypoint"][-1].endswith("/train.py")
+    folder = {"Get": "Steps.TrainModel.ProcessingOutputConfig.Outputs['model'].S3Output.S3Uri"}
+    container = register["Arguments"]["InferenceSpecification"]["Containers"][0]
+    assert container["ModelDataUrl"] == {"Std:Join": {"On": "/", "Values": [folder, "model.tar.gz"]}}
+    # The evaluation step is handed the same folder, so it tests the very file that gets registered.
+    model_input = next(i for i in evaluate["Arguments"]["ProcessingInputs"] if i["InputName"] == "model")
+    assert model_input["S3Input"]["S3Uri"] == folder
