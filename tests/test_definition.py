@@ -172,3 +172,10 @@ def test_jobs_default_to_an_instance_type_new_accounts_can_use(definition):
         if step["Type"] == "Processing":
             cluster = step["Arguments"]["ProcessingResources"]["ClusterConfig"]
             assert cluster["InstanceType"] == {"Get": "Parameters.ProcessingInstanceType"}
+
+
+def test_registered_models_carry_the_settings_a_serverless_endpoint_needs(definition):
+    register = next(step for step in steps(definition) if step["Name"] == "RegisterModel")
+    environment = register["Arguments"]["InferenceSpecification"]["Containers"][0]["Environment"]
+    assert environment["PIP_TARGET"] == environment["PYTHONPATH"] == "/home/model-server/tmp"
+    assert environment["SAGEMAKER_PROGRAM"] == "inference.py"

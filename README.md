@@ -51,6 +51,8 @@ Every step and the endpoint run in the same AWS scikit-learn container, so libra
 
 **Runs are started by hand.** A run costs a few cents of compute, so nothing starts on push. CI runs the same step code on the real data for free on every change (`pipeline/local.py`).
 
+**Two settings make AWS's scikit-learn container start on a serverless endpoint.** At start the container installs the serving script with `pip install .` into its own Python environment. A serverless endpoint doesn't run the container as root, so the install is refused and the container exits before answering a single request. `PIP_TARGET` sends the install to a folder the container may write to, and `PYTHONPATH` makes Python look there (`pipeline/settings.py`). The first deployment failed on exactly this; the container's log named the file it couldn't write.
+
 **The public page can't run up a bill.** The endpoint is serverless, so it costs nothing while idle, and the status page asks it for at most 20 predictions a day in total (5 an hour for any one visitor). The count is kept on disk, so redeploying the page doesn't reset it.
 
 ## Replaying the past

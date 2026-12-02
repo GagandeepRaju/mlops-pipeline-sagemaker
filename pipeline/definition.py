@@ -16,7 +16,7 @@ Steps:  PrepareData -> TrainModel -> EvaluateModel -> QualityGate -> RegisterMod
 
 from __future__ import annotations
 
-from .settings import Settings
+from .settings import SERVERLESS_ENVIRONMENT, Settings
 
 CODE_DIR = "/opt/ml/processing/input/code"
 
@@ -158,6 +158,7 @@ def build(settings: Settings) -> dict:
                             "SAGEMAKER_SUBMIT_DIRECTORY": join(param("CodeUrl"), "sourcedir.tar.gz"),
                             "SAGEMAKER_CONTAINER_LOG_LEVEL": "20",
                             "SAGEMAKER_REGION": settings.region,
+                            **SERVERLESS_ENVIRONMENT,
                         },
                     }
                 ],

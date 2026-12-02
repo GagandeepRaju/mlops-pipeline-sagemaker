@@ -61,8 +61,9 @@ class FakeSageMaker:
             "FailureReason": "the container did not start" if failed else None,
         }
 
-    def create_model(self, ModelName, **_):
+    def create_model(self, ModelName, **arguments):
         self.models.append(ModelName)
+        self.model_arguments = arguments
 
     def create_endpoint_config(self, EndpointConfigName, **arguments):
         self.configs.append(EndpointConfigName)
@@ -181,6 +182,16 @@ def test_a_failed_start_is_reported_with_the_reason():
     sagemaker = FakeSageMaker(endpoint_config="old", start_fails_for={"new"})
     with pytest.raises(RuntimeError, match="the container did not start"):
         deploy.point_endpoint_at(sagemaker, "endpoint", "new")
+
+
+def test_the_container_is_told_where_it_may_install_the_serving_code():
+    """On a serverless endpoint the container isn't root and can't install into its own Python environment."""
+    sagemaker = FakeSageMaker([package(1)])
+    deploy.create_config(sagemaker, SETTINGS, package(1))
+    environment = sagemaker.model_arguments["PrimaryContainer"]["Environment"]
+    # what the version was registered with is kept, and the two settings are added even for older versions
+    assert environment["A"] == "b"
+    assert environment["PIP_TARGET"] == environment["PYTHONPATH"] == "/home/model-server/tmp"
 
 
 def test_an_endpoint_that_failed_to_start_is_deleted_so_the_next_deployment_can_create_one():

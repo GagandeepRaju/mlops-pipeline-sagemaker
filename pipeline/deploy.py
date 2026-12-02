@@ -19,7 +19,7 @@ import time
 from botocore.exceptions import ClientError
 
 from .aws import connect, read_json, summary
-from .settings import Settings
+from .settings import SERVERLESS_ENVIRONMENT, Settings
 
 MEMORY_MB = 2048
 MAX_CONCURRENCY = 2
@@ -90,7 +90,9 @@ def create_config(sagemaker, settings: Settings, package: dict) -> str:
         PrimaryContainer={
             "Image": container["Image"],
             "ModelDataUrl": container["ModelDataUrl"],
-            "Environment": container.get("Environment", {}),
+            # Added here as well as at registration, so versions registered before
+            # these settings existed can still be deployed.
+            "Environment": {**container.get("Environment", {}), **SERVERLESS_ENVIRONMENT},
         },
     )
     sagemaker.create_endpoint_config(

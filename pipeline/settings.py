@@ -12,6 +12,17 @@ _SKLEARN_REGISTRY = {"us-west-2": "246618743249"}
 _SKLEARN_TAG = "1.9-0-cpu-py3"
 
 
+# Settings the serving container needs to start on a serverless endpoint.
+#
+# At start the container installs the serving script with "pip install ." into its
+# Python environment. On a serverless endpoint it does not run as root, so that
+# install is refused ("Permission denied: .../site-packages/MANIFEST.in") and the
+# container exits. PIP_TARGET sends the install to a folder the container may write
+# to (its own temp folder), and PYTHONPATH makes Python look there.
+SERVING_FOLDER = "/home/model-server/tmp"
+SERVERLESS_ENVIRONMENT = {"PIP_TARGET": SERVING_FOLDER, "PYTHONPATH": SERVING_FOLDER}
+
+
 @dataclass(frozen=True)
 class Settings:
     account: str
