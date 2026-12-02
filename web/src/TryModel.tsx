@@ -76,7 +76,7 @@ export default function TryModel() {
       <h2>Ask the production model</h2>
       <p className="lead">
         Describe a customer and when the call is made. The answer comes from the SageMaker endpoint running the
-        version shown above.
+        version shown above. The demo answers up to 20 questions a day.
       </p>
       <form className="ask" onSubmit={ask}>
         <label className="wide">

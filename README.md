@@ -51,6 +51,8 @@ Every step and the endpoint run in the same AWS scikit-learn container, so libra
 
 **Runs are started by hand.** A run costs a few cents of compute, so nothing starts on push. CI runs the same step code on the real data for free on every change (`pipeline/local.py`).
 
+**The public page can't run up a bill.** The endpoint is serverless, so it costs nothing while idle, and the status page asks it for at most 20 predictions a day in total (5 an hour for any one visitor). The count is kept on disk, so redeploying the page doesn't reset it.
+
 ## Replaying the past
 
 The dataset's rows are in date order, May 2008 to November 2010, across the financial crisis. The pipeline takes a "data through month N" parameter, which makes it possible to replay history: run with the first 6 months, deploy, then run with 10 months and see whether the retrained model beats the one trained earlier.

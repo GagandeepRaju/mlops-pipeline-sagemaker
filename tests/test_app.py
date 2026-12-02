@@ -7,7 +7,7 @@ import json
 import pytest
 from botocore.exceptions import ClientError
 
-from app.main import RateLimiter, clean_customer, create_app
+from app.main import PREDICTIONS_PER_DAY, DailyCap, RateLimiter, clean_customer, create_app
 from app.status import StatusReader
 from pipeline.deploy import SMOKE_TEST
 from pipeline.settings import Settings
@@ -219,6 +219,51 @@ def test_endpoint_failures_become_plain_messages(code, status):
     client = create_app(runtime=FakeRuntime(error(code)), endpoint_name="x").test_client()
     response = client.post("/api/predict", json=SMOKE_TEST[0])
     assert response.status_code == status and "secret-detail" not in response.get_json()["error"]
+
+
+def test_the_endpoint_is_asked_at_most_twenty_times_a_day():
+    assert PREDICTIONS_PER_DAY == 20
+    runtime = FakeRuntime()
+    client = create_app(runtime=runtime, endpoint_name="x").test_client()
+    # each request from its own address, so the per-visitor limit stays out of the way
+    statuses = [
+        client.post("/api/predict", json=SMOKE_TEST[0], environ_base={"REMOTE_ADDR": f"10.0.0.{n}"}).status_code
+        for n in range(1, 24)
+    ]
+    assert statuses == [200] * 20 + [429] * 3
+    assert len(runtime.requests) == 20
+    assert client.get("/api/health").get_json()["predictions_left_today"] == 0
+    refused = client.post("/api/predict", json=SMOKE_TEST[0], environ_base={"REMOTE_ADDR": "10.0.1.1"})
+    assert "20 predictions a day" in refused.get_json()["error"]
+
+
+def test_requests_that_never_reach_the_endpoint_do_not_use_the_daily_allowance():
+    cap = DailyCap(20)
+    client = create_app(runtime=FakeRuntime(), endpoint_name="x", daily_cap=cap).test_client()
+    assert client.post("/api/predict", json={"age": 30}).status_code == 400
+    for _ in range(8):  # the same visitor: the hourly limit of 5 stops the last three
+        client.post("/api/predict", json=SMOKE_TEST[0])
+    assert cap.left() == 15
+
+
+def test_the_daily_count_starts_again_on_a_new_day():
+    day = ["2026-12-02"]
+    cap = DailyCap(2, today=lambda: day[0])
+    assert [cap.take(), cap.take(), cap.take()] == [True, True, False]
+    day[0] = "2026-12-03"
+    assert cap.left() == 2 and cap.take()
+
+
+def test_the_daily_count_survives_a_restart(tmp_path):
+    today = lambda: "2026-12-02"  # noqa: E731
+    first = DailyCap(3, tmp_path, today)
+    assert first.take() and first.take()
+    restarted = DailyCap(3, tmp_path, today)
+    assert restarted.left() == 1
+    assert [restarted.take(), restarted.take()] == [True, False]
+    # a damaged file doesn't stop the page: counting starts from zero
+    (tmp_path / "predictions-today.json").write_text("not json")
+    assert DailyCap(3, tmp_path, today).left() == 3
 
 
 def test_predictions_are_rate_limited():
