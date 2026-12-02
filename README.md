@@ -24,6 +24,8 @@ GitHub Actions "Deploy" (manual approval) ────────────�
 
 **Live status page:** https://gagan.mmigm.com/mlops/ shows each pipeline run step by step, the model versions in the registry, the version in production, the drift report, and a form that asks the live endpoint for a prediction.
 
+![The status page: the version in production and the pipeline run that registered it](docs/status-page.jpg)
+
 ## What each step does
 
 | Step | Code | What it does |
