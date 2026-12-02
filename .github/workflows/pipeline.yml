@@ -10,7 +10,7 @@ on:
         default: "0"
       processing_instance:
         description: "Instance type for the prepare, train and evaluate jobs"
-        default: "ml.m5.large"
+        default: "ml.t3.large"
 
 permissions:
   id-token: write # lets the job prove to AWS which repository it is; no stored keys

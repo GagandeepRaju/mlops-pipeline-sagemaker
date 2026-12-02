@@ -4,7 +4,10 @@
 # limit of zero for many of them.
 #
 #     bash quotas.sh            list the instance types with a limit above zero
-#     bash quotas.sh request    ask AWS to raise ml.m5.large to 1 for processing jobs
+#     bash quotas.sh request    ask AWS to raise ml.t3.large to 1 for processing jobs
+#
+# The pipeline uses ml.t3.large unless told otherwise. If that is not in the list
+# but another type is, give that type on the Pipeline workflow's form instead.
 #
 # Asking for a higher limit is free; you pay only for jobs that run.
 set -euo pipefail
@@ -28,7 +31,7 @@ if [[ ! -s "$CACHE" || -n "$(find "$CACHE" -mmin +60 2>/dev/null)" ]]; then
 fi
 
 if [[ "${1:-}" == "request" ]]; then
-  name="ml.m5.large for processing job usage"
+  name="ml.t3.large for processing job usage"
   code="$(python3 - "$CACHE" "$name" <<'PY'
 import json, sys
 quotas = json.load(open(sys.argv[1]))["Quotas"]

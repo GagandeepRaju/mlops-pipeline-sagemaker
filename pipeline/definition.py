@@ -163,8 +163,8 @@ def build(settings: Settings) -> dict:
                 ],
                 "SupportedContentTypes": ["application/json"],
                 "SupportedResponseMIMETypes": ["application/json"],
-                "SupportedRealtimeInferenceInstanceTypes": [settings.instance_type],
-                "SupportedTransformInstanceTypes": [settings.instance_type],
+                "SupportedRealtimeInferenceInstanceTypes": [settings.hosting_instance_type],
+                "SupportedTransformInstanceTypes": [settings.hosting_instance_type],
             },
             "ModelMetrics": {
                 "ModelQuality": {
@@ -240,7 +240,7 @@ def build(settings: Settings) -> dict:
             parameter("MaxIterations", "String", "300"),
             parameter("MaxDepth", "String", "6"),
             # All three jobs are processing jobs, so one instance type (and one AWS quota) covers them.
-            parameter("ProcessingInstanceType", "String", settings.instance_type),
+            parameter("ProcessingInstanceType", "String", settings.processing_instance_type),
         ],
         "Steps": [prepare, train, evaluate, gate],
     }

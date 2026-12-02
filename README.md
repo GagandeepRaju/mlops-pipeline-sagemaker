@@ -83,7 +83,7 @@ Rows are split at random, not by time. Tested strictly forward in time (train on
    ```
    This creates an S3 bucket, two IAM roles and the model registry group. None of it costs anything while idle.
 2. In the GitHub repository, add the variable the script prints (`AWS_ROLE_ARN`) under Settings > Secrets and variables > Actions > Variables.
-3. Actions > **Pipeline** > Run workflow. A run takes about 15 minutes and a few cents. The account needs a quota of at least 1 for "ml.m5.large for processing job usage"; `bash infra/quotas.sh` shows what it has and `bash infra/quotas.sh request` asks AWS for it.
+3. Actions > **Pipeline** > Run workflow. A run takes about 15 minutes and a few cents. The jobs run on `ml.t3.large`, which new AWS accounts can usually use straight away. `bash infra/quotas.sh` lists the instance types the account may use for processing jobs; if `ml.t3.large` isn't among them, type one that is into the workflow's form.
 4. Actions > **Deploy** > Run workflow, to approve the new version and put it behind the endpoint. The endpoint is serverless: no charge while idle.
 
 `bash infra/teardown.sh` removes everything.

@@ -64,7 +64,7 @@ def test_step_arguments_are_valid_api_requests(definition, step_name, operation,
     arguments = resolved(step["Arguments"])
     # Fields that take numbers or fixed choices can't hold the placeholder string.
     for path, example in {
-        ("ProcessingResources", "ClusterConfig", "InstanceType"): "ml.m5.large",
+        ("ProcessingResources", "ClusterConfig", "InstanceType"): "ml.t3.large",
         ("ModelApprovalStatus",): "PendingManualApproval",
     }.items():
         target = arguments
@@ -162,3 +162,13 @@ def test_the_registered_model_is_the_archive_the_training_step_wrote(definition)
     # The evaluation step is handed the same folder, so it tests the very file that gets registered.
     model_input = next(i for i in evaluate["Arguments"]["ProcessingInputs"] if i["InputName"] == "model")
     assert model_input["S3Input"]["S3Uri"] == folder
+
+
+def test_jobs_default_to_an_instance_type_new_accounts_can_use(definition):
+    defaults = {parameter["Name"]: parameter["DefaultValue"] for parameter in definition["Parameters"]}
+    assert defaults["ProcessingInstanceType"] == "ml.t3.large"
+    # Every job takes its instance type from that one parameter, so the workflow's form can change it.
+    for step in steps(definition):
+        if step["Type"] == "Processing":
+            cluster = step["Arguments"]["ProcessingResources"]["ClusterConfig"]
+            assert cluster["InstanceType"] == {"Get": "Parameters.ProcessingInstanceType"}

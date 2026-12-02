@@ -16,7 +16,13 @@ _SKLEARN_TAG = "1.9-0-cpu-py3"
 class Settings:
     account: str
     region: str = "us-west-2"
-    instance_type: str = "ml.m5.large"
+    # What the three jobs run on: 2 CPUs and 8 GB, plenty for 41,000 rows. It is a
+    # type new AWS accounts can usually use straight away; the general-purpose
+    # ml.m5.large often starts with a quota of zero.
+    processing_instance_type: str = "ml.t3.large"
+    # Recorded with each registered model as a type it can be hosted on. The
+    # endpoint itself is serverless and uses no instance.
+    hosting_instance_type: str = "ml.m5.large"
 
     @property
     def bucket(self) -> str:
