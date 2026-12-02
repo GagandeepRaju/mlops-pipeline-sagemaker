@@ -131,3 +131,7 @@ python -m pytest
 ## Credits
 
 Data: [Bank Marketing](https://archive.ics.uci.edu/dataset/222/bank+marketing) by S. Moro, P. Cortez and P. Rita, UCI Machine Learning Repository, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Moro, Cortez and Rita, "A Data-Driven Approach to Predict the Success of Bank Telemarketing", Decision Support Systems, 2014.
+
+## License
+
+The code is released under the [MIT License](LICENSE). The dataset keeps its own licence, credited above.
