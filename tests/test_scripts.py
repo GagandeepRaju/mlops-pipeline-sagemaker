@@ -73,6 +73,10 @@ class FakeSageMaker:
 
     update_endpoint = create_endpoint
 
+    def delete_endpoint(self, EndpointName):
+        self.calls.append(("delete_endpoint", EndpointName))
+        self.endpoint_config = None
+
     def list_endpoint_configs(self, **_):
         return {"EndpointConfigs": [{"EndpointConfigName": name} for name in self.configs]}
 
@@ -177,6 +181,16 @@ def test_a_failed_start_is_reported_with_the_reason():
     sagemaker = FakeSageMaker(endpoint_config="old", start_fails_for={"new"})
     with pytest.raises(RuntimeError, match="the container did not start"):
         deploy.point_endpoint_at(sagemaker, "endpoint", "new")
+
+
+def test_an_endpoint_that_failed_to_start_is_deleted_so_the_next_deployment_can_create_one():
+    broken = FakeSageMaker(endpoint_config="bad", start_fails_for={"bad"})
+    assert deploy.clear_failed(broken, "endpoint") is True
+    assert ("delete_endpoint", "endpoint") in broken.calls and deploy.current_config(broken, "endpoint") is None
+    # a healthy endpoint, and no endpoint at all, are left alone
+    healthy = FakeSageMaker(endpoint_config="good")
+    assert deploy.clear_failed(healthy, "endpoint") is False and healthy.endpoint_config == "good"
+    assert deploy.clear_failed(FakeSageMaker(), "endpoint") is False
 
 
 def test_old_configurations_are_removed_but_the_previous_one_is_kept():

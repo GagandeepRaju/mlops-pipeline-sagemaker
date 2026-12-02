@@ -145,6 +145,7 @@ aws iam put-role-policy --role-name "$GITHUB_ROLE" --policy-name run-and-deploy 
      \"Action\": [\"sagemaker:CreateModel\", \"sagemaker:DeleteModel\", \"sagemaker:DescribeModel\",
                 \"sagemaker:CreateEndpointConfig\", \"sagemaker:DeleteEndpointConfig\",
                 \"sagemaker:DescribeEndpointConfig\", \"sagemaker:CreateEndpoint\", \"sagemaker:UpdateEndpoint\",
+                \"sagemaker:DeleteEndpoint\",
                 \"sagemaker:DescribeEndpoint\", \"sagemaker:InvokeEndpoint\"],
      \"Resource\": [\"$SM:model/$PROJECT*\", \"$SM:endpoint-config/$PROJECT*\", \"$SM:endpoint/$PROJECT\"]},
     {\"Sid\": \"Lists\", \"Effect\": \"Allow\",

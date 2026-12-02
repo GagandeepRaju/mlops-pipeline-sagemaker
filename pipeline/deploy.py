@@ -61,6 +61,25 @@ def current_config(sagemaker, endpoint: str) -> str | None:
         raise
 
 
+def clear_failed(sagemaker, endpoint: str) -> bool:
+    """Deletes the endpoint if it is in the Failed state, and says whether it did.
+
+    An endpoint that failed to start can't be updated; AWS only lets it be
+    deleted. Without this, one failed first deployment would block every later one.
+    """
+    try:
+        if sagemaker.describe_endpoint(EndpointName=endpoint)["EndpointStatus"] != "Failed":
+            return False
+    except ClientError as error:
+        if error.response["Error"]["Code"] == "ValidationException":
+            return False  # there is no endpoint
+        raise
+    sagemaker.delete_endpoint(EndpointName=endpoint)
+    while current_config(sagemaker, endpoint) is not None:
+        time.sleep(5)
+    return True
+
+
 def create_config(sagemaker, settings: Settings, package: dict) -> str:
     """Creates the model and endpoint configuration for one registry version. Safe to repeat."""
     name = f"{settings.endpoint_name}-v{package['ModelPackageVersion']}-{int(time.time())}"
@@ -157,6 +176,8 @@ def main() -> int:
     except (ClientError, KeyError):
         pass
 
+    if clear_failed(sagemaker, settings.endpoint_name):
+        summary("- Removed the endpoint an earlier failed deployment left behind.")
     previous = current_config(sagemaker, settings.endpoint_name)
     sagemaker.update_model_package(
         ModelPackageArn=arn, ModelApprovalStatus="Approved", ApprovalDescription="Approved through the Deploy workflow"
@@ -173,6 +194,9 @@ def main() -> int:
         if previous:
             summary(f"- Rolling back to `{previous}`")
             point_endpoint_at(sagemaker, settings.endpoint_name, previous)
+        else:
+            # A first deployment has nothing to roll back to. Don't leave the broken endpoint lying around.
+            clear_failed(sagemaker, settings.endpoint_name)
         return 1
 
     summary(f"- Endpoint `{settings.endpoint_name}` is in service on version {version}.")
